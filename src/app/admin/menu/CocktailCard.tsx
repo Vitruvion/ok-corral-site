@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { AdminDrink } from '@/lib/admin/drinks-repo'
 import { formatBytes, resizeForUpload } from '@/lib/admin/image-resize'
 import { COCKTAIL_CATEGORY, DEFAULT_COCKTAIL, artUrlFor } from '@/lib/cocktail-of-month'
+import { announceMenuSaved } from './board-status'
 import styles from './menu.module.css'
 
 /**
@@ -122,6 +123,7 @@ export default function CocktailCard({ drinks, saved }: Props) {
         dropFile()
         setClearArt(false)
         router.refresh()
+        announceMenuSaved()
       } else {
         setStatus({ kind: 'error', text: data.error || 'Could not save.' })
       }

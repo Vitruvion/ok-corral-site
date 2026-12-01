@@ -499,3 +499,183 @@
 @media (min-width: 720px) {
   .page { padding: 32px 24px 80px; }
 }
+
+/* ── TV board status + preview (TvBoard.tsx) ──────────────────────
+   The status is a property of the menu as a whole, so it uses the same
+   outlined pill as "website only" -- a little larger, because it is the
+   first thing on the page. Full size is quiet; crowded is amber. */
+.tv {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.tvRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tvStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.tvPill {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bone-mute);
+  border: 1px solid var(--ink-4);
+  border-radius: 999px;
+  padding: 5px 10px;
+}
+
+.tvPillWarn {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.tvChecking {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--bone-mute);
+}
+
+.tvPreviewBtn {
+  min-height: 44px;
+  padding: 0 12px;
+  font-family: var(--ff-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ember);
+  background: var(--ink-3);
+  border: 1px solid var(--ink-4);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tv {
+  /* Amber, not ember (the editor's accent) and not red (an error): the
+     board still works, it is only smaller than it should be. */
+  --amber: #e9b04c;
+}
+
+.tvWarn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--amber);
+  border-radius: 5px;
+  background: rgba(233, 176, 76, 0.08);
+}
+
+.tvWarnText,
+.tvReason {
+  margin: 0;
+  font-family: var(--ff-sans);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.tvWarnText { color: var(--amber); }
+.tvReason { color: var(--bone-dim); font-size: 14px; }
+
+/* The preview: the 1920x1080 board scaled to fit, never scrolled. Below
+   the film grain (9999), like every other overlay. */
+.tvOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: #050403;
+  overscroll-behavior: contain;
+}
+
+.tvBar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--ink-4);
+}
+
+.tvBarTitle {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ember);
+}
+
+.tvClose {
+  min-height: 44px;
+  padding: 0 14px;
+  font-family: var(--ff-mono);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--bone);
+  background: none;
+  border: 1px solid var(--ink-4);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tvStage {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.tvFrameBox {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  outline: 1px solid var(--ink-4);
+}
+
+.tvFrame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  transform-origin: 0 0;
+}
+
+.tvHint {
+  flex: 0 0 auto;
+  margin: 0 16px 16px;
+  font-family: var(--ff-sans);
+  font-size: 14px;
+  text-align: center;
+  color: var(--bone-mute);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tvPreviewBtn:hover { border-color: var(--ember); }
+  .tvClose:hover { border-color: var(--bone-mute); }
+}
+
+.tvPreviewBtn:focus-visible,
+.tvClose:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 1px;
+}

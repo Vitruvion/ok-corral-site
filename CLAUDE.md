@@ -211,7 +211,8 @@ cookie itself rather than trusting middleware.
 | Route | What it is |
 |---|---|
 | `/admin/login` | The only ungated admin route. |
-| `/admin/menu` | Drinks editor. Phone-first, per-row saves. |
+| `/admin/menu` | Drinks editor. Phone-first, per-row saves. TV board status + "Preview TV board" at the top (§15). |
+| `/admin/menu/preview` | The TV board from live data, uncached, no 5-minute reload -- the same `BoardScreen` as `/menu-board` (§12, §15). |
 | `/admin/events` | Events editor: create/edit/delete shows, ticket sales, poster upload, and the weekly specials ("Every week"). |
 | `/admin/tickets` | Sales + will-call sheet. Revenue split by payment method, never summed. |
 | `/admin/door` | The door scanner. Installable PWA, works offline. |
@@ -625,7 +626,8 @@ a price edited at `/admin/menu` reaches the screen without anyone touching it.
   navigation in Chromium). Fails open: fonts that never load -> fits after
   2.5s and refits once if they arrive; an error -> designed sizes. Minimum
   `--fit` 0.4. `OverflowGuard` waits for the script's `board-fitted` event and
-  must stay silent whenever the fit works. Measured: normal menu 1; Saloon
+  must stay silent whenever the fit works. `/admin/menu` reports the fit
+  it settles on, and why, to the owners (§15). Measured: normal menu 1; Saloon
   Cocktails fallback 0.88; 4 extra long Shots & Bombs + 4 extra long Cigars
   0.52 (Shots & Bombs plus the fixed QR code is the column that binds).
 
@@ -775,6 +777,42 @@ owners edit from behind the bar — with per-row saves rather than one big form.
   `/menu-board`. Save stays disabled until something changes, so the default is
   never written by re-saving it. The featured row in the drinks list is tagged
   "on the board", since its category reads "website only". See §12.
+- **TV board status + "Preview TV board"** (`TvBoard.tsx`, December 2026), at
+  the top of `/admin/menu`. The board shrinks itself silently when the menu
+  won't fit (§12), so the editor says so: on load and after every save it
+  loads `/admin/menu/preview` into a hidden, off-screen **1920x1080**
+  same-origin iframe, reads the `data-fit` the board's fit script settled on,
+  and removes the iframe. Fit 1 -> a quiet pill, "TV board: full size".
+  Below 1 -> an amber notice, "TV board is crowded: text is shrunk to NN% to
+  fit. Hide or remove an item to make it bigger." -- and when column 1 is the
+  Saloon Cocktails fallback, a "Why:" line naming the Cocktail of the Month
+  and whether it is hidden, moved out of Saloon Cocktails, or gone. That
+  reason comes from a JSON `<script id="board-info">` the preview writes
+  beside the board (`board-status.ts`); it renders nothing.
+  - **"After every save" is an event:** `MenuEditor` and `CocktailCard` call
+    `announceMenuSaved()` after each successful write (save, show/hide,
+    move, add, Cocktail of the Month). A new write path in the editor must
+    call it too, or the status goes stale until the page is reloaded.
+  - **"Preview TV board"** opens the same route at 1920x1080 in an iframe
+    scaled to fit the screen: the whole 16:9 board, no scrolling (page
+    scroll is locked while it is open; Escape or Close). On a portrait
+    phone it suggests turning sideways.
+  - **`/admin/menu/preview` is the TV's own screen, not a copy.** Both it
+    and `/menu-board` render `menu-board/BoardScreen.tsx` (markup, fit
+    script, overflow guard); the preview is `force-dynamic` and passes
+    `refresh={false}`, so it never runs the 5-minute reload. Change the
+    board's layout in `BoardScreen` / `MenuBoardView`, never in the
+    preview. Admin only: middleware refuses the door role and signed-out
+    requests, and the page calls `requireAdminPage` too. Opened directly in
+    a window that is not 16:9 it lays out to that window (vw units), so the
+    editor's scaled iframe is the faithful view.
+  - Verified (December 2026, local stand-in): preview identical to
+    `/menu-board` pixel for pixel at 1920x1080 in Chromium at fit 1, 0.88
+    (fallback) and 0.52 (4 extra long Shots & Bombs + 4 Cigars), and the
+    status showed the same percent. Chromium sometimes rasterises the sans
+    text with slightly different antialiasing -- `/menu-board` against
+    itself too (1 load in 12 under parallel load) -- so a pixel comparison
+    needs a retry, not a fix.
 - **Short line and description, labelled by where they show.** Each drink row
   in `/admin/menu` labels its two text boxes "Short line" (`tagline`) and
   "Description", with a line under each saying where that text appears for the
@@ -946,12 +984,12 @@ C:\Projects\ok-corral-site\
     ├── app\
     │   ├── layout.tsx                # Metadata: icons + manifest wiring
     │   ├── page.tsx                  # home → fetchAll() → ClientShell
-    │   ├── menu-board\               # the TV board + its overflow guard; column 1 = Cocktail of the Month
+    │   ├── menu-board\               # the TV board (BoardScreen.tsx, shared with /admin/menu/preview) + its overflow guard; column 1 = Cocktail of the Month
     │   ├── tickets\success\          # Stripe return page (shows no codes)
     │   ├── privacy\ + terms\          # legal pages (§16), framed by components/LegalPage.tsx
     │   ├── admin\
     │   │   ├── login\
-    │   │   ├── menu\                 # drinks editor + Cocktail of the Month card (CocktailCard.tsx)
+    │   │   ├── menu\                 # drinks editor + Cocktail of the Month card (CocktailCard.tsx) + TV board status/preview (TvBoard.tsx, preview\)
     │   │   ├── events\               # events editor + poster upload
     │   │   ├── tickets\              # sales + will-call sheet
     │   │   └── door\                 # scanner PWA: page + DoorClient + DoorPwa

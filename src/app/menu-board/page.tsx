@@ -1,11 +1,7 @@
 import type { Metadata } from 'next'
 import { getCocktailOfMonth, getDrinks } from '@/lib/queries'
 import { getBoardQrSvg } from './qr'
-import MenuBoardView from './MenuBoardView'
-import OverflowGuard from './OverflowGuard'
-import RefreshLoop from './RefreshLoop'
-import { BOARD_FIT_SCRIPT } from './board-fit'
-import styles from './menu-board.module.css'
+import BoardScreen from './BoardScreen'
 
 /**
  * /menu-board — the TV display.
@@ -38,22 +34,5 @@ export default async function MenuBoardPage() {
     getCocktailOfMonth(),
   ])
 
-  return (
-    // data-board marks the element OverflowGuard measures the floor against.
-    <main className={styles.board} data-board>
-      {/* First child on purpose: it runs while the page is parsed, hides the
-          board until the type scale that fits is applied, then shows it at
-          its final size -- see board-fit.ts. */}
-      <script dangerouslySetInnerHTML={{ __html: BOARD_FIT_SCRIPT }} />
-      <RefreshLoop />
-      <OverflowGuard />
-
-      <header className={styles.header}>
-        <span className={styles.markThe}>The</span>
-        <span className={styles.markName}>O.K. Corral</span>
-      </header>
-
-      <MenuBoardView drinks={drinks} qrSvg={qrSvg} feature={feature} />
-    </main>
-  )
+  return <BoardScreen drinks={drinks} qrSvg={qrSvg} feature={feature} refresh />
 }

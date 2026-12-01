@@ -6,6 +6,7 @@ import CocktailCard from './CocktailCard'
 import { requireAdminPage } from '@/lib/admin/guard'
 import BackToDashboard from '../BackToDashboard'
 import MenuEditor from './MenuEditor'
+import TvBoard from './TvBoard'
 import styles from './menu.module.css'
 
 export const dynamic = 'force-dynamic'
@@ -59,6 +60,7 @@ export default async function AdminMenuPage() {
       </header>
 
       {loadError && <p className={styles.loadError}>{loadError}</p>}
+      {!loadError && <TvBoard />}
 
       {cocktailError && <p className={styles.loadError}>{cocktailError}</p>}
       {!loadError && !cocktailError && <CocktailCard drinks={drinks} saved={saved} />}

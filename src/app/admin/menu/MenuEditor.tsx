@@ -9,6 +9,7 @@ import { isBoardExcluded } from '@/app/menu-board/board-columns'
 // Where the short line and description really show, from the same lists
 // the homepage and the board render from.
 import { drinkTextHints } from '@/lib/drink-display'
+import { announceMenuSaved } from './board-status'
 import styles from './menu.module.css'
 
 /**
@@ -110,6 +111,7 @@ export default function MenuEditor({
       setDrinks(prev => prev.map(d => (d.id === id ? json.drink : d)))
       setDrafts(prev => ({ ...prev, [id]: draftOf(json.drink) }))
       setRow(id, 'saved')
+      announceMenuSaved()
     } catch (err: any) {
       setRow(id, 'error', err?.message || 'Save failed.')
     }
@@ -129,6 +131,7 @@ export default function MenuEditor({
       if (!res.ok) throw new Error(json?.error || `Save failed (${res.status}).`)
       setDrinks(prev => prev.map(x => (x.id === d.id ? json.drink : x)))
       setRow(d.id, 'saved')
+      announceMenuSaved()
     } catch (err: any) {
       // Put the toggle back where it was so the UI never lies about state.
       setDrafts(prev => ({ ...prev, [d.id]: { ...prev[d.id], active: !next } }))
@@ -163,6 +166,7 @@ export default function MenuEditor({
         })
       }
       setRow(d.id, json.moved ? 'saved' : 'idle')
+      if (json.moved) announceMenuSaved()
     } catch (err: any) {
       setRow(d.id, 'error', err?.message || 'Move failed.')
     }
@@ -181,6 +185,7 @@ export default function MenuEditor({
       setDrinks(prev => [...prev, json.drink])
       setDrafts(prev => ({ ...prev, [json.drink.id]: draftOf(json.drink) }))
       setOpen(prev => ({ ...prev, [category]: true }))
+      announceMenuSaved()
     } catch (err: any) {
       window.alert(err?.message || 'Could not add the drink.')
     } finally {
