@@ -46,6 +46,20 @@ export default function OverflowGuard() {
   const [clipped, setClipped] = useState<Clipped[]>([])
 
   useEffect(() => {
+    // Measure the board as it is SHOWN: after board-fit.ts has applied its
+    // type scale. While the fit is still pending (fonts loading), wait for
+    // its 'board-fitted' event -- measuring the unfitted board would report
+    // an overflow the TV never displays.
+    const board = document.querySelector<HTMLElement>('[data-board]')
+    if (board?.getAttribute('data-fit') === 'pending') {
+      const onFitted = () => measure()
+      window.addEventListener('board-fitted', onFitted, { once: true })
+      return () => window.removeEventListener('board-fitted', onFitted)
+    }
+    measure()
+  }, [])
+
+  function measure() {
     // Must never throw: a guard that breaks the board is worse than the bug
     // it watches for.
     try {
@@ -108,7 +122,7 @@ export default function OverflowGuard() {
     } catch {
       // Swallowed on purpose.
     }
-  }, [])
+  }
 
   // Production renders nothing at all, whatever was measured.
   // process.env.NODE_ENV is compared inline rather than via a hoisted

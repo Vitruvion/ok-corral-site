@@ -4,6 +4,7 @@ import { getBoardQrSvg } from './qr'
 import MenuBoardView from './MenuBoardView'
 import OverflowGuard from './OverflowGuard'
 import RefreshLoop from './RefreshLoop'
+import { BOARD_FIT_SCRIPT } from './board-fit'
 import styles from './menu-board.module.css'
 
 /**
@@ -40,6 +41,10 @@ export default async function MenuBoardPage() {
   return (
     // data-board marks the element OverflowGuard measures the floor against.
     <main className={styles.board} data-board>
+      {/* First child on purpose: it runs while the page is parsed, hides the
+          board until the type scale that fits is applied, then shows it at
+          its final size -- see board-fit.ts. */}
+      <script dangerouslySetInnerHTML={{ __html: BOARD_FIT_SCRIPT }} />
       <RefreshLoop />
       <OverflowGuard />
 

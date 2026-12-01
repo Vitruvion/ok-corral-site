@@ -597,9 +597,37 @@ Master brand files in `/brand/`:
 
 ### 12. Menu board — the TV behind the bar (deployed)
 
-`/menu-board` renders drinks as a fixed 3-column board for a wall-mounted TV.
+`/menu-board` renders drinks as a fixed 3-column board for a wall-mounted TV
+(an 85" panel behind the bar, driven by a Raspberry Pi running Chromium).
 No nav, no age gate, no login. ISR `revalidate = 300` plus a client refresh, so
 a price edited at `/admin/menu` reaches the screen without anyone touching it.
+
+- **Type sizes, in 1920x1080 px (December 2026, for reading across the room):**
+  detail text (taglines, the cocktail description) **34**; drink names and
+  prices **47**; category headers, the cocktail's name and price **52**; labels
+  ("Cocktail of the Month", the QR lead and URL) **30**; wordmark **80** ("The"
+  30), down from 154 -- its height went to the menu. **Floors: nothing on the
+  board below 30px, detail text >= 30, names and prices >= 44.** One type scale
+  for all three columns. Taglines and the cocktail description wrap; they are
+  never clamped (a clamp cut the detail text). Columns `0.93fr 1.05fr 1.22fr`
+  with a feature (`1.08fr 1fr 1.12fr` for the fallback). The QR panel sits on
+  the floor of column 2 and its code is a fixed 28vh (302px at 1080p) -- never
+  scaled. With the normal menu every column ends within 0-18px of the floor.
+- **Shrink-to-fit (`menu-board/board-fit.ts`).** Every type size and vertical
+  spacing is a multiple of `--u` = 1vw x `--fit` -- never plain vw, or it
+  cannot shrink. `--fit` is 1 (the designed sizes, also the ceiling: it never
+  grows). If the menu would overflow, an inline script -- the board's first
+  child, so it runs during parsing -- hides the board (`data-fit="pending"`),
+  waits for the web fonts, binary-searches the largest `--fit` at which every
+  column ends on the floor, applies it board-wide in one step, and only then
+  shows the board: no flash, no jump, on first load and on the 5-minute
+  reload (measured: shown once, already at its final scale, ~0.5-0.7s after
+  navigation in Chromium). Fails open: fonts that never load -> fits after
+  2.5s and refits once if they arrive; an error -> designed sizes. Minimum
+  `--fit` 0.4. `OverflowGuard` waits for the script's `board-fitted` event and
+  must stay silent whenever the fit works. Measured: normal menu 1; Saloon
+  Cocktails fallback 0.88; 4 extra long Shots & Bombs + 4 extra long Cigars
+  0.52 (Shots & Bombs plus the fixed QR code is the column that binds).
 
 - **The board shows only what `COLUMN_MAP` places** (`board-columns.ts`):
   Shots & Bombs in column 2, Cigars in column 3, and the Cocktail of the Month
@@ -619,9 +647,8 @@ a price edited at `/admin/menu` reaches the screen without anyone touching it.
   leave the TV out of its hints; do not re-declare it. The homepage still lists
   every drink.
 - **Column 1 is the Cocktail of the Month** (November 2026): one Saloon
-  Cocktail with its artwork, name, description and price, centred, in a wider
-  column (`1.3fr 1fr 1fr`). Column 2 is Shots & Bombs + the QR panel, column 3
-  Cigars, as before.
+  Cocktail with its artwork, name, description and price, centred. Column 2 is
+  Shots & Bombs + the QR panel, column 3 Cigars.
   - **Data, no migration:** one `site_settings` row, key `cocktail_of_month`,
     value `{ "drink_id": "<drinks.id>", "art_url": "<url>" | null }`. The drink
     is an ordinary `drinks` row -- its name, price and description are edited
@@ -639,17 +666,19 @@ a price edited at `/admin/menu` reaches the screen without anyone touching it.
     never written to the database. Its fallback description is used only if the
     drink's own is empty.
   - **Fallback:** if the pick is hidden, deleted or no longer in Saloon
-    Cocktails, the board lists every Saloon Cocktail exactly as it did before
-    (`buildColumns(..., { restore })`), so the column is never empty. Verified
-    pixel-identical to the pre-feature board.
+    Cocktails, the board lists every Saloon Cocktail in column 1
+    (`buildColumns(..., { restore })`), so the column is never empty. Ten
+    cocktails at the designed sizes do not fit, so the fallback runs at
+    `--fit` 0.88.
   - **Artwork must be on a pure black background.** The board draws it with
     `mix-blend-mode: lighten`, which turns the black into the board's own
     `--ink` so no square shows around it -- art on any other background WILL
     show a box. Never add a filter, crop or recolouring to it. The image is
     absolutely positioned inside a flexed box (a percentage height on an image
     in a flexed box is not honoured by both engines -- it rendered at natural
-    size and overflowed); the art takes whatever height the text leaves.
-    Measured: 492px square at 1080p, 983px at 4K.
+    size and overflowed); the art takes whatever height the text leaves, but
+    never less than 300px (x `--fit`): a long description shrinks the board
+    before it squeezes the picture away. Measured: 431px square at 1080p.
   - **The name never ends on a lone word.** On the board only,
     `boardFeatureName()` joins the last two words of a 3+ word name with a
     non-breaking space, and the heading has `text-wrap: balance`: "Damn Good
