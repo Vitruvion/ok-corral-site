@@ -39,11 +39,13 @@ const unauthorized = () =>
 const bad = (message: string) => NextResponse.json({ error: message }, { status: 400 })
 
 /**
- * The homepage "Every Week" strip is the only thing that renders these.
- * It is ISR at 60s; without this a save would take up to a minute to show.
+ * The homepage "Every Week" strip and the TV board's Every Week screen
+ * render these. Both are ISR; without this a save would take up to a
+ * minute (homepage) or ten (TV) to show.
  */
 function revalidatePublic() {
   revalidatePath('/')
+  revalidatePath('/menu-board') // the TV's Shows / Every Week screens
 }
 
 const required = (label: string, max: number) =>

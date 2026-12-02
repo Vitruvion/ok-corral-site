@@ -106,6 +106,8 @@ export async function POST(req: Request) {
     const removedOld = await removePublicImage(previousKey)
 
     revalidatePath('/')
+
+    revalidatePath('/menu-board') // the TV's Shows / Every Week screens
     return NextResponse.json({
       poster_url: publicUrl,
       bytes: bytes.length,
@@ -145,6 +147,8 @@ export async function DELETE(req: Request) {
     const removed = await removePublicImage(key)
 
     revalidatePath('/')
+
+    revalidatePath('/menu-board') // the TV's Shows / Every Week screens
     return NextResponse.json({ ok: true, removed_key: key, removed })
   } catch (err: any) {
     console.error('[/api/admin/events/poster DELETE]', err)

@@ -44,12 +44,14 @@ const bad = (message: string, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ error: message, ...extra }, { status: 400 })
 
 /**
- * Events render on the homepage and nowhere else, so that is the only
- * path worth revalidating. It is ISR at 60s, which without this would
- * mean up to a minute between saving a show and seeing it.
+ * Events render on the homepage and on the TV board's Shows screen, so
+ * those are the paths worth revalidating. Both are ISR (60s and 5 min),
+ * which without this would mean up to a minute -- or ten, on the TV --
+ * between saving a show and seeing it.
  */
 function revalidatePublic() {
   revalidatePath('/')
+  revalidatePath('/menu-board') // the TV's Shows / Every Week screens
 }
 
 // Messages are shown verbatim to whoever is holding the phone, so they

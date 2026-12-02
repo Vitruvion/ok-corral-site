@@ -1,6 +1,6 @@
 # OK Corral Website — Handoff Doc
 
-**Last updated:** October 18, 2026
+**Last updated:** December 2, 2026
 **Owner:** Brady Olsen (25% co-owner, SIX SHOT LLC)
 **Live site:** https://www.okcorralsaloon.com
 **Repo:** https://github.com/Vitruvion/ok-corral-site
@@ -200,7 +200,7 @@ key, but the anon key still reaches the same production database, and
 | `/` | The site. Hero, events, drinks, gallery, Instagram strip. ISR, `revalidate = 60`. |
 | `/card` | Corral Rewards — Apple Wallet pass landing + enrollment. **Parked:** unlinked and noindexed until Square Loyalty lands (§3). |
 | `/tickets/success` | Where Stripe returns a ticket buyer. Shows no codes; those go by email. |
-| `/menu-board` | The TV behind the bar. Fixed 3-column board -- Cocktail of the Month, Shots & Bombs + QR, Cigars (§12) -- self-refreshing every 5 min. No chrome, no login. |
+| `/menu-board` | The TV behind the bar. Fixed 3-column board -- Cocktail of the Month, Shots & Bombs + QR, Cigars (§12) -- self-refreshing every 5 min. Rotates through Shows and Every Week screens when those are posted (§12). No chrome, no login. |
 | `/poster/dustin-gaspard` + `/instagram` | Print and 4:5 social poster for one show. |
 | `/privacy` + `/terms` | Privacy Policy and Terms of Service (§16). Not age-gated -- Stripe's reviewers must be able to read them. |
 
@@ -212,7 +212,7 @@ cookie itself rather than trusting middleware.
 |---|---|
 | `/admin/login` | The only ungated admin route. |
 | `/admin/menu` | Drinks editor. Phone-first, per-row saves. TV board status + "Preview TV board" at the top (§15). |
-| `/admin/menu/preview` | The TV board from live data, uncached, no 5-minute reload -- the same `BoardScreen` as `/menu-board` (§12, §15). |
+| `/admin/menu/preview` | The TV board from live data, uncached, no 5-minute reload and no rotation -- the same `BoardScreen` as `/menu-board`; the editor steps through its screens (§12, §15). |
 | `/admin/events` | Events editor: create/edit/delete shows, ticket sales, poster upload, and the weekly specials ("Every week"). |
 | `/admin/tickets` | Sales + will-call sheet. Revenue split by payment method, never summed. |
 | `/admin/door` | The door scanner. Installable PWA, works offline. |
@@ -507,6 +507,8 @@ Real posts from `@okcorralsaloon` render on the homepage in InstagramStrip. Toke
 - "Add to Calendar" → `downloadIcs(ev)` from `src/lib/ics.ts` (RFC 5545: CRLF, VTIMEZONE for America/Los_Angeles, line folding past 75 chars)
 - "Share" → `shareOrCopy()` from `src/lib/share.ts`
 - "Get Tickets" when `tickets_on_sale` is true, "Free Admission" badge otherwise. Eventbrite is gone — see **Source of truth** above
+- **A show's ticket page is `/?show=<slug>`** (`showTicketUrl()` in `lib/tv-board.ts`; the TV's "Scan for tickets" QR). A mount-only effect in `Events.tsx` opens that row and scrolls it under the bar once fonts are loaded -- or, when the poster would push Get Tickets below the screen (phones), the ticket block itself. Nothing in the server HTML changes; an unknown or ended slug leaves the page alone
+- Every event and weekly-special save revalidates `/` **and `/menu-board`** (the TV's Shows / Every Week screens)
 - Past shows drop off the homepage by **venue calendar day** (America/Los_Angeles), not by UTC and not by the browser's clock. `filterUpcomingEvents` / `isEventUpcoming` / `venueTodayParts` in `src/lib/events.ts` are the only correct comparison — import them, never re-derive one
 - All "Doors" references removed from public copy, but `doors` is still a real field: the ticket confirmation email and the door manifest both read it
 - Only one event may be `featured` at a time, enforced by a partial unique index. Featuring is a **swap**, done atomically by `set_featured_event(uuid)` — not a toggle, and not two UPDATEs
@@ -599,9 +601,72 @@ Master brand files in `/brand/`:
 ### 12. Menu board — the TV behind the bar (deployed)
 
 `/menu-board` renders drinks as a fixed 3-column board for a wall-mounted TV
-(an 85" panel behind the bar, driven by a Raspberry Pi running Chromium).
+(an 85" panel behind the bar, driven by a Raspberry Pi 5 running Chromium).
 No nav, no age gate, no login. ISR `revalidate = 300` plus a client refresh, so
 a price edited at `/admin/menu` reaches the screen without anyone touching it.
+
+- **Rotation: Shows and Every Week screens (December 2026).** Only when
+  something is posted. With no upcoming show and no active weekly special
+  the board is the menu, exactly as before: `BoardRotation` is not rendered,
+  no fades, no timers, the reload works as it always did.
+  - Order: both posted -> Menu -> Shows -> Menu -> Every Week -> repeat; one
+    posted -> Menu -> that screen -> repeat. **All timings are
+    `BOARD_TIMINGS` in `src/lib/tv-board.ts`** -- menu 45s, shows 20s,
+    weekly 20s, fade out 0.5s, fade in 0.5s, reload every 5 min,
+    `prepareLeadMs` 3s, `imageWaitMs` 8s. Change them there and nowhere else.
+  - A switch fades the current screen to black, then the next one in.
+    **Opacity is the only thing that animates** (`data-screen-state`
+    off / out / in on each `.board`; durations set inline from
+    `BOARD_TIMINGS`) -- the Pi drives a 4K panel. 3s before a hold ends the
+    next screen is prepared while invisible: re-rendered for the current time,
+    posters loaded and `decode()`d, type fitted. So the fade starts on time
+    and nothing pops in or resizes on screen.
+  - **The 5-minute reload never cuts a screen off.** `RefreshLoop` asks
+    `window.__boardDeferReload()` first; while rotating, the rotation reloads
+    at the next fade-to-black instead, and the page always starts on the
+    menu. A backstop reloads anyway after one full cycle if the rotation
+    ever failed to. With nothing posted the tick reloads directly.
+  - Data: `getBoardRotation()` (`menu-board/board-data.ts`) uses the
+    website's own `fetchEvents()` and `fetchRecurring()`, so the TV and the
+    site cannot disagree. Nothing new to enter in the admin. The screens are
+    rendered **after mount** (they depend on the TV's clock and the page is
+    cached for 5 minutes) as siblings of the menu's `<main>`, so the menu's
+    HTML, fit and guard are untouched.
+  - **Shows screen:** `selectTvShows()` (`lib/tv-board.ts`) -- active shows
+    whose venue day (America/Los_Angeles) has not ended, soonest first, at
+    most `TV_MAX_SHOWS` (3). The client re-selects with its own clock, so a
+    show drops at midnight PT and TONIGHT / TOMORROW update without a reload.
+    Header "Upcoming Shows" in the wordmark's size. One show: big poster left,
+    details right. Two or three: side by side, posters at equal height. The
+    poster box comes from the stored pixel size (`withPosterSizes`), never
+    from the image -- `object-fit: contain`, never cropped or stretched.
+    **Posters are served at the size drawn:** a `/_next/image` srcset, and the
+    `<img>` is rendered only once its frame is measured, with
+    `sizes="<frame width>px"` (measured: 640w at 1080p, 1080-1200w at 4K).
+    TONIGHT (filled ember) / TOMORROW (outlined). Tickets on sale online ->
+    a QR to the show's ticket page (`/?show=<slug>`, §5), "Scan for tickets";
+    sold out (read live from `/api/tickets/availability`, refreshed during
+    each menu hold) -> "SOLD OUT" instead; no online tickets -> no QR. Like
+    the menu's QR, these are not scaled by `--fit` (28vh one show, 20vh
+    several).
+  - **Every Week screen:** one row per active weekly special -- day, name,
+    time, short description -- in the website's order turned to start from
+    today (`weeklyFromToday()`). Today's row: ember text, tinted band, ember
+    rule, TONIGHT tag.
+  - **Same type scale and floors as the menu** (nothing under 30px at 1080p,
+    names / dates / days / times >= 47px), and the **same shrink-to-fit**: the
+    fit script also publishes `window.__boardFitNow(el)`, which fits any
+    element laid out like the board; each screen is fitted with it before it
+    is shown, and `OverflowGuard` measures it (`board-screen-fitted`) and
+    names the screen in its warning. Measured: 1, 2 or 3 shows and the seed's
+    weekly specials all at fit 1 at 1080p and 4K; a very long show name or
+    seven long weekly rows shrink with nothing clipped.
+  - Verified (December 2026, local stand-in, Chromium 1920x1080 + 3840x2160,
+    mocked clock): switch log exact to the ms for both / shows only / weekly
+    only; fades through black, monotonic, posters decoded before the first
+    visible frame; the reload fired 5s into a Shows screen waited 15s for the
+    fade, then came back on the menu; nothing posted = menu pixel-identical
+    to production and never a fade in 4m50s.
 
 - **Type sizes, in 1920x1080 px (December 2026, for reading across the room):**
   detail text (taglines, the cocktail description) **34**; drink names and
@@ -796,7 +861,19 @@ owners edit from behind the bar — with per-row saves rather than one big form.
   - **"Preview TV board"** opens the same route at 1920x1080 in an iframe
     scaled to fit the screen: the whole 16:9 board, no scrolling (page
     scroll is locked while it is open; Escape or Close). On a portrait
-    phone it suggests turning sideways.
+    phone it suggests turning sideways. When the TV is rotating (§12), the
+    bar has a button per screen it rotates through right now -- Menu, Shows,
+    Every Week, only those that exist -- which steps the preview to it
+    (`window.__boardScreens.show`). The preview itself never rotates.
+  - **Every rotating screen is measured.** The preview's `board-info` says
+    whether the TV rotates; the check then waits for
+    `<html data-board-screens="ready">`, reads every screen's fit
+    (`__boardScreens.fits()`) and reports the smallest, naming it: "TV board
+    is crowded: text on the Shows screen is shrunk to NN% to fit. A shorter
+    show name makes it bigger." (Every Week: a shorter name or description;
+    Menu: hide or remove an item.) Other shrunk screens follow as "Also
+    shrunk: ...", and the Cocktail of the Month "Why:" line shows only when
+    the menu itself is shrunk. With nothing posted the wording is unchanged.
   - **`/admin/menu/preview` is the TV's own screen, not a copy.** Both it
     and `/menu-board` render `menu-board/BoardScreen.tsx` (markup, fit
     script, overflow guard); the preview is `force-dynamic` and passes
@@ -856,6 +933,10 @@ owners edit from behind the bar — with per-row saves rather than one big form.
   - Weekly specials are unaffected: always a hard delete.
 - Featuring a past show is allowed but does nothing visible; the UI says so
   rather than blocking it.
+- **"On TV" pill** (December 2026): each upcoming show the TV's Shows screen
+  is showing gets an "On TV" pill (the editor's outlined `.tag`) beside its
+  date. It is computed after mount with the same `selectTvShows()` the board
+  uses, so the pill and the TV cannot disagree; a 4th upcoming show has none.
 
 **Weekly specials** ("Every week" on `/admin/events`, the homepage "Every Week"
 strip) live in `recurring_events`, **not** in `events`, through
@@ -984,7 +1065,7 @@ C:\Projects\ok-corral-site\
     ├── app\
     │   ├── layout.tsx                # Metadata: icons + manifest wiring
     │   ├── page.tsx                  # home → fetchAll() → ClientShell
-    │   ├── menu-board\               # the TV board (BoardScreen.tsx, shared with /admin/menu/preview) + its overflow guard; column 1 = Cocktail of the Month
+    │   ├── menu-board\               # the TV board (BoardScreen.tsx, shared with /admin/menu/preview) + its overflow guard; column 1 = Cocktail of the Month; BoardRotation.tsx + board-data.ts = the Shows / Every Week screens
     │   ├── tickets\success\          # Stripe return page (shows no codes)
     │   ├── privacy\ + terms\          # legal pages (§16), framed by components/LegalPage.tsx
     │   ├── admin\
@@ -1029,6 +1110,7 @@ C:\Projects\ok-corral-site\
         ├── data.ts                   # BRAND (incl. THE phone number -- every page, email, JSON-LD and the Wallet pass read it), feature flags. NO drinks/events/recurring arrays — those live in Supabase
         ├── events.ts                 # venue-day rules: filterUpcomingEvents, isEventUpcoming
         ├── recurring.ts              # weekly specials: days, time format/parse, THE order
+        ├── tv-board.ts               # TV rotation: BOARD_TIMINGS, selectTvShows (which shows are on the TV), weekly order from today, ticket-page URL
         ├── legal.ts                  # effective dates for /privacy + /terms, Stripe checkout terms line
         ├── poster-size.ts            # server-side poster header read (image-size), memoised
         ├── cocktail-of-month.ts      # the board's feature: setting key, default, rules (§12)

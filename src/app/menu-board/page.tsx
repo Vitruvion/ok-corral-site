@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { getCocktailOfMonth, getDrinks } from '@/lib/queries'
 import { getBoardQrSvg } from './qr'
 import BoardScreen from './BoardScreen'
+import { getBoardRotation } from './board-data'
 
 /**
  * /menu-board — the TV display.
@@ -15,6 +16,10 @@ import BoardScreen from './BoardScreen'
  * ./board-columns (COLUMN_MAP, BOARD_EXCLUDED_CATEGORIES). Column 1 is the
  * Cocktail of the Month (lib/cocktail-of-month.ts), or the full Saloon
  * Cocktails list when that can't be shown.
+ *
+ * When shows or weekly specials are posted, the board also rotates through a
+ * Shows and an Every Week screen (BoardRotation.tsx, timings in
+ * BOARD_TIMINGS, lib/tv-board.ts), read with the website's own queries.
  */
 
 export const revalidate = 300
@@ -28,11 +33,12 @@ export default async function MenuBoardPage() {
   // All resolved server-side; the QR is inlined into the HTML so the panel
   // needs no network of its own. A failed query throws, so ISR keeps the
   // last good board.
-  const [drinks, qrSvg, feature] = await Promise.all([
+  const [drinks, qrSvg, feature, rotation] = await Promise.all([
     getDrinks(),
     getBoardQrSvg(),
     getCocktailOfMonth(),
+    getBoardRotation(),
   ])
 
-  return <BoardScreen drinks={drinks} qrSvg={qrSvg} feature={feature} refresh />
+  return <BoardScreen drinks={drinks} qrSvg={qrSvg} feature={feature} rotation={rotation} refresh />
 }

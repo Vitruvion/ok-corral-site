@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { type EventData, type RelatedLink, type RecurringEvent } from '@/lib/data'
 import ImageOrPlaceholder from './ImageOrPlaceholder'
 import PosterImage from './PosterImage'
@@ -29,6 +29,52 @@ export default function Events({ events = [], recurring = [] }: Props = {}) {
     if (featured) return featured.id
     return events[0]?.id ?? ''
   })
+
+  // ?show=<slug>: a show's ticket page -- the link behind the TV board's
+  // "Scan for tickets" QR (lib/tv-board.ts showTicketUrl). Opens that show
+  // and brings it under the top bar once the fonts have settled (they move
+  // the page). If its tickets would still be below the screen (a phone:
+  // the poster comes first), the tickets go under the bar instead -- the
+  // scan was to buy one. After mount only, so the server HTML is the same
+  // for every visitor; an unknown or ended show just leaves the page as it is.
+  const rowRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  useEffect(() => {
+    let id: string | null = null
+    try {
+      id = new URLSearchParams(window.location.search).get('show')
+    } catch {}
+    if (!id || !events.some(e => e.id === id)) return
+    const slug = id
+    setOpenId(slug)
+    let cancelled = false
+    const start = performance.now()
+    const land = () => {
+      if (cancelled) return
+      const fonts = document.fonts
+      if (fonts && fonts.status !== 'loaded' && performance.now() - start < 4000) {
+        requestAnimationFrame(land)
+        return
+      }
+      requestAnimationFrame(() => {
+        const row = rowRefs.current[slug]
+        if (cancelled || !row) return
+        const css = getComputedStyle(document.documentElement)
+        const bar = parseFloat(css.getPropertyValue('--topbar-h')) || 70
+        const rowTop = row.getBoundingClientRect().top
+        let top = rowTop + window.scrollY - bar - 20
+        const buy = row.querySelector<HTMLElement>(`.${styles.expandActionsTicketed}`)
+        if (buy) {
+          const b = buy.getBoundingClientRect()
+          if (b.bottom - rowTop + bar + 20 > window.innerHeight) top = b.top + window.scrollY - bar - 20
+        }
+        window.scrollTo({ top: Math.max(0, top), behavior: 'instant' as ScrollBehavior })
+      })
+    }
+    requestAnimationFrame(land)
+    return () => { cancelled = true }
+    // Mount only: the link is read once, as the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Full-size flyer for a weekly event, opened from its card thumbnail.
   const [poster, setPoster] = useState<{ src: string; name: string; size: RecurringEvent['poster_size'] } | null>(null)
@@ -91,7 +137,7 @@ export default function Events({ events = [], recurring = [] }: Props = {}) {
             const isOpen = openId === ev.id
 
             return (
-              <div key={ev.id} className={`${styles.row} ${isOpen ? styles.rowOpen : ''}`} onClick={() => setOpenId(isOpen ? '' : ev.id)}>
+              <div key={ev.id} ref={el => { rowRefs.current[ev.id] = el }} className={`${styles.row} ${isOpen ? styles.rowOpen : ''}`} onClick={() => setOpenId(isOpen ? '' : ev.id)}>
                 <div className={styles.rowInner}>
                   <div className={styles.date}>
                     <span className={styles.day}>{day}</span>

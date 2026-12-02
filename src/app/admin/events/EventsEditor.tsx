@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import type { AdminEvent } from '@/lib/admin/events-repo'
 import type { AdminRecurring } from '@/lib/admin/recurring-repo'
 import {
@@ -11,6 +11,7 @@ import {
   parseWeeklyTime,
   type DayAbbr,
 } from '@/lib/recurring'
+import { selectTvShows } from '@/lib/tv-board'
 import PosterField, { uploadPoster } from './PosterField'
 import styles from './events.module.css'
 
@@ -108,6 +109,21 @@ export default function EventsEditor({ initial, initialRecurring }: Props) {
   const upcoming = useMemo(() => events.filter(e => e.upcoming), [events])
   const past = useMemo(() => [...events.filter(e => !e.upcoming)].reverse(), [events])
   const featured = useMemo(() => events.find(e => e.featured) ?? null, [events])
+
+  // Which shows the TV behind the bar is showing: the SAME selection the
+  // board makes (selectTvShows -- live shows still upcoming at the venue,
+  // the three soonest), so the pill and the TV cannot disagree. After
+  // mount, because it depends on the clock.
+  const [onTv, setOnTv] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    const live = events
+      .filter(e => e.active)
+      .map((e, i) => ({ e, i }))
+      // The website's order (sort_order, then date) breaks a same-day tie.
+      .sort((a, b) => a.e.sort_order - b.e.sort_order || a.e.date.localeCompare(b.e.date) || a.i - b.i)
+      .map(({ e }, i) => ({ ...e, sort_order: i }))
+    setOnTv(new Set(selectTvShows(live).map(e => e.id)))
+  }, [events])
 
   const setRow = (id: string, s: RowState, err: string | null = null) => {
     setState(prev => ({ ...prev, [id]: s }))
@@ -393,6 +409,7 @@ export default function EventsEditor({ initial, initialRecurring }: Props) {
         <EventRow
           key={ev.id}
           ev={ev}
+          onTv={onTv.has(ev.id)}
           open={open[ev.id] ?? false}
           state={state[ev.id] ?? 'idle'}
           error={errors[ev.id] ?? null}
@@ -783,9 +800,11 @@ function Field({
 // ── One event ─────────────────────────────────────────────────────
 function EventRow({
   ev, open, state, error, onToggle, onPatch, onFeature, onHide, onDelete, onRefresh, setRow,
-  deactivatedNote, onRestore,
+  deactivatedNote, onRestore, onTv = false,
 }: {
   ev: AdminEvent
+  /** One of the (up to three) shows on the TV board's Shows screen. */
+  onTv?: boolean
   open: boolean
   state: RowState
   error: string | null
@@ -834,6 +853,7 @@ function EventRow({
           <span className={styles.rowMeta}>
             {prettyDate(ev.date)} · {ev.time}
             {ev.featured && <span className={styles.tagFeatured}>featured</span>}
+            {onTv && <span className={styles.tag} data-on-tv>On TV</span>}
           </span>
         </span>
         {ev.tickets_on_sale || ev.sold > 0 ? (

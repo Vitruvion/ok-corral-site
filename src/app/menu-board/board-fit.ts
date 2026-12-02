@@ -32,12 +32,16 @@
 export const MIN_FIT = 0.4
 const FONT_TIMEOUT_MS = 2500
 
+/**
+ * The rotating screens (Shows, Every Week; see BoardRotation.tsx) are fitted
+ * by the SAME code: this script also publishes it as
+ * window.__boardFitNow(screen), a synchronous fit of any element laid out
+ * like the board (its own --fit, padding and [data-board-column]s). The
+ * rotation calls it on a screen while that screen is still invisible.
+ */
 export const BOARD_FIT_SCRIPT = `(function(){
-var board=document.currentScript&&document.currentScript.parentElement;
-if(!board)return;
-board.setAttribute('data-fit','pending');
-var MIN=${MIN_FIT},fitted=false,usedFonts=false;
-function overflow(){
+var MIN=${MIN_FIT};
+function overflow(board){
 var bb=board.getBoundingClientRect(),cs=getComputedStyle(board);
 var floor=bb.bottom-(parseFloat(cs.paddingBottom)||0),right=bb.right-(parseFloat(cs.paddingRight)||0);
 var worst=-1e9,cols=board.querySelectorAll('[data-board-column]');
@@ -45,15 +49,23 @@ for(var i=0;i<cols.length;i++){var els=cols[i].getElementsByTagName('*');
 for(var j=0;j<els.length;j++){var r=els[j].getBoundingClientRect();
 if(r.bottom-floor>worst)worst=r.bottom-floor;if(r.right-right>worst)worst=r.right-right;}}
 return worst;}
-function fits(f){board.style.setProperty('--fit',String(f));return overflow()<=1;}
-function fit(){
+function fitNow(board){
 var f=1;
+function fits(x){board.style.setProperty('--fit',String(x));return overflow(board)<=1;}
 try{
 if(!fits(1)){var lo=MIN,hi=1;
 for(var k=0;k<8;k++){var mid=(lo+hi)/2;if(fits(mid))lo=mid;else hi=mid;}
 f=Math.floor(lo*100)/100;board.style.setProperty('--fit',String(f));}
 }catch(e){f=1;board.style.setProperty('--fit','1');}
 board.setAttribute('data-fit',String(f));
+return f;}
+window.__boardFitNow=fitNow;
+var board=document.currentScript&&document.currentScript.parentElement;
+if(!board)return;
+board.setAttribute('data-fit','pending');
+var fitted=false,usedFonts=false;
+function fit(){
+fitNow(board);
 fitted=true;
 try{window.dispatchEvent(new Event('board-fitted'));}catch(e){}
 }

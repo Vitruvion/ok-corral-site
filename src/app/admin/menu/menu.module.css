@@ -608,7 +608,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
+  flex-wrap: wrap;
   padding: 6px 16px;
   border-bottom: 1px solid var(--ink-4);
 }
@@ -669,11 +670,42 @@
   color: var(--bone-mute);
 }
 
+/* Menu / Shows / Every Week: the screens the TV is rotating through. */
+.tvScreens {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  min-width: 0;
+}
+
+.tvScreenBtn {
+  min-height: 44px;
+  padding: 0 12px;
+  font-family: var(--ff-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bone-mute);
+  background: none;
+  border: 1px solid var(--ink-4);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tvScreenBtnOn {
+  color: var(--ember);
+  border-color: var(--ember);
+  background: var(--ink-3);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .tvPreviewBtn:hover { border-color: var(--ember); }
   .tvClose:hover { border-color: var(--bone-mute); }
+  .tvScreenBtn:hover { border-color: var(--bone-mute); }
 }
 
+.tvScreenBtn:focus-visible,
 .tvPreviewBtn:focus-visible,
 .tvClose:focus-visible {
   outline: 2px solid var(--ember);

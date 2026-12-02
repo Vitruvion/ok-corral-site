@@ -15,8 +15,18 @@ export const BOARD_QR_URL = 'https://www.okcorralsaloon.com/?src=tv'
 export const BOARD_QR_LABEL = 'okcorralsaloon.com'
 
 export async function getBoardQrSvg(): Promise<string | null> {
+  return qrSvgFor(BOARD_QR_URL)
+}
+
+/**
+ * Any URL as the board's QR: same polarity, error correction and quiet
+ * zone as the website code. The Shows screen uses it for each show's
+ * ticket link. Null on failure -- the caller shows no code rather than a
+ * broken one.
+ */
+export async function qrSvgFor(url: string): Promise<string | null> {
   try {
-    const svg = await QRCode.toString(BOARD_QR_URL, {
+    const svg = await QRCode.toString(url, {
       type: 'svg',
       // M tolerates ~15% damage. A smudge, a reflection or a bit of screen
       // glare shouldn't kill the scan.

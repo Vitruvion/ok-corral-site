@@ -104,6 +104,8 @@ export async function POST(req: Request) {
       if (error) throw new Error(error.message)
 
       revalidatePath('/')
+
+      revalidatePath('/menu-board') // the TV's Shows / Every Week screens
       return NextResponse.json({ ok: true, tickets_on_sale: false })
     }
 
@@ -159,6 +161,8 @@ export async function POST(req: Request) {
     if (error) throw new Error(error.message)
 
     revalidatePath('/')
+
+    revalidatePath('/menu-board') // the TV's Shows / Every Week screens
     return NextResponse.json({
       ok: true,
       tickets_on_sale: true,

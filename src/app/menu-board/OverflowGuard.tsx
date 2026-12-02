@@ -50,20 +50,32 @@ export default function OverflowGuard() {
     // type scale. While the fit is still pending (fonts loading), wait for
     // its 'board-fitted' event -- measuring the unfitted board would report
     // an overflow the TV never displays.
+    //
+    // The rotating screens (Shows, Every Week) are measured the same way,
+    // each time BoardRotation has fitted one ('board-screen-fitted').
+    const onScreen = (e: Event) => {
+      const d = (e as CustomEvent<{ name: string; el: HTMLElement }>).detail
+      if (d?.el) measure(d.el, d.name === 'weekly' ? 'Every Week' : 'Shows')
+    }
+    window.addEventListener('board-screen-fitted', onScreen)
     const board = document.querySelector<HTMLElement>('[data-board]')
     if (board?.getAttribute('data-fit') === 'pending') {
       const onFitted = () => measure()
       window.addEventListener('board-fitted', onFitted, { once: true })
-      return () => window.removeEventListener('board-fitted', onFitted)
+      return () => {
+        window.removeEventListener('board-fitted', onFitted)
+        window.removeEventListener('board-screen-fitted', onScreen)
+      }
     }
     measure()
+    return () => window.removeEventListener('board-screen-fitted', onScreen)
   }, [])
 
-  function measure() {
+  function measure(root?: HTMLElement, screen?: string) {
     // Must never throw: a guard that breaks the board is worse than the bug
     // it watches for.
     try {
-      const board = document.querySelector<HTMLElement>('[data-board]')
+      const board = root ?? document.querySelector<HTMLElement>('[data-board]')
       if (!board) return
 
       const boardBox = board.getBoundingClientRect()
@@ -106,19 +118,23 @@ export default function OverflowGuard() {
       if (hits.length === 0) return
 
       for (const hit of hits) {
-        const signature = `${hit.column}:${hit.overflowPx}:${hit.lastVisibleItem}`
+        const signature = `${screen ?? ''}:${hit.column}:${hit.overflowPx}:${hit.lastVisibleItem}`
         if (warned.has(signature)) continue
         warned.add(signature)
 
         console.warn(
-          `[menu-board] Column ${hit.column} (${hit.categories}) overflows the board by ` +
+          (screen
+            ? `[menu-board] The ${screen} screen overflows the board by `
+            : `[menu-board] Column ${hit.column} (${hit.categories}) overflows the board by `) +
             `${hit.overflowPx}px — content past this point is CLIPPED and invisible. ` +
             `Last item still visible: "${hit.lastVisibleItem}". ` +
             `Remove an item from this category, or shorten the board's content.`
         )
       }
 
-      if (process.env.NODE_ENV !== 'production') setClipped(hits)
+      // The dev marker is drawn for the menu only: the screens fade in and
+      // out over it, and the console line already names them.
+      if (process.env.NODE_ENV !== 'production' && !root) setClipped(hits)
     } catch {
       // Swallowed on purpose.
     }

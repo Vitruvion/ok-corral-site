@@ -27,4 +27,9 @@ export const BOARD_INFO_ID = 'board-info'
  */
 export type BoardFallback = { pick: string | null; why: 'hidden' | 'moved' | 'missing' } | null
 
-export type BoardInfo = { fallback: BoardFallback }
+export type BoardInfo = {
+  fallback: BoardFallback
+  /** Shows or weekly specials are posted, so the TV rotates through more
+   *  screens than the menu; the status waits for them to be fitted too. */
+  rotation: boolean
+}
