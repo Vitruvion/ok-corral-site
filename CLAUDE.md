@@ -846,14 +846,50 @@ owners edit from behind the bar — with per-row saves rather than one big form.
   the top of `/admin/menu`. The board shrinks itself silently when the menu
   won't fit (§12), so the editor says so: on load and after every save it
   loads `/admin/menu/preview` into a hidden, off-screen **1920x1080**
-  same-origin iframe, reads the `data-fit` the board's fit script settled on,
-  and removes the iframe. Fit 1 -> a quiet pill, "TV board: full size".
-  Below 1 -> an amber notice, "TV board is crowded: text is shrunk to NN% to
-  fit. Hide or remove an item to make it bigger." -- and when column 1 is the
-  Saloon Cocktails fallback, a "Why:" line naming the Cocktail of the Month
-  and whether it is hidden, moved out of Saloon Cocktails, or gone. That
-  reason comes from a JSON `<script id="board-info">` the preview writes
-  beside the board (`board-status.ts`); it renders nothing.
+  same-origin iframe, reads the scale the board settled on, and removes the
+  iframe. Three levels (December 2026):
+  - **Fit 1** -> a quiet pill, "TV board: full size".
+  - **Below 1 but every text still at or above the §12 floors** -> a quiet
+    pill only, "TV board: 97% · Menu" (scale and the most-shrunk screen).
+    No amber box: a few percent is invisible from across the bar, and a
+    warning for it had the owners about to remove drinks for nothing.
+  - **Below the floors on any screen** -> the amber pill and notice, "TV
+    board is crowded: text on the Menu screen is shrunk to NN% to fit. Hide
+    or remove an item to make it bigger." -- and when column 1 is the
+    Saloon Cocktails fallback, a "Why:" line naming the Cocktail of the
+    Month and whether it is hidden, moved out of Saloon Cocktails, or gone.
+    That reason comes from a JSON `<script id="board-info">` the preview
+    writes beside the board (`board-status.ts`); it renders nothing.
+  - **The cutoff is computed, never typed as a percent.**
+    `BOARD_TYPE_FLOORS` / `BOARD_READABLE_FIT` / `isReadableFit()` in
+    `lib/tv-board.ts`: the floors (detail text 30px, names and prices 44px
+    at 1080p) over the smallest designed size in each group (34px:
+    `.itemDesc`, `.featureDesc`, `.showTime` with 2-3 shows, `.weekDesc`;
+    47px: `.itemName`, `.itemPrice`, `.showDate`/`.showPrice` with 2-3
+    shows, `.weekName`, `.weekTime`). Today max(30/34, 44/47) = **0.936**:
+    fits are floored to 0.01, so 94% is quiet and 93% is amber; the names
+    and prices bind first. **If a designed size in
+    `menu-board.module.css` changes, change `BOARD_TYPE_FLOORS` with it.**
+    Labels ("Cocktail of the Month", the QR lead and URL, "The") are
+    designed AT the 30px floor, so any shrink takes them under it (29px at
+    97%); they are not part of the cutoff -- the rule Brady set (December
+    2026) names detail text and names/prices only.
+  - **The number is the TV's, not a first guess.** The board fits once
+    without the web fonts if they take over 2.5s, then refits when they
+    arrive (§12). So the check waits for `document.fonts.status ===
+    'loaded'` and for every `<img>` on every screen to load and `decode()`
+    (capped at `BOARD_TIMINGS.imageWaitMs`), waits two frames, then re-runs
+    the board's own `window.__boardFitNow` on the menu and on each rotating
+    screen and reports that (`settleBoard()` in `TvBoard.tsx`). Until
+    December 2026 it read the first fit: with fonts held 4.5s, a short line
+    that wraps only in the web font read "full size" while the TV settled
+    at 99%.
+  - **The 97% of December 2026 was real.** Production's Iceberg (Shots &
+    Bombs) short line was edited from "Vodka · triple sec · Red Bull" to
+    "Vodka · Triple Sec · Lime · Coconut Red Bull", which wraps to a
+    second line; column 2 (Shots & Bombs + the fixed QR panel) ran 20px
+    past the floor at fit 1, so the board settles at 0.97. abb7336 gives
+    0.97 on the same data: the data moved, not the code.
   - **"After every save" is an event:** `MenuEditor` and `CocktailCard` call
     `announceMenuSaved()` after each successful write (save, show/hide,
     move, add, Cocktail of the Month). A new write path in the editor must
@@ -868,7 +904,8 @@ owners edit from behind the bar — with per-row saves rather than one big form.
   - **Every rotating screen is measured.** The preview's `board-info` says
     whether the TV rotates; the check then waits for
     `<html data-board-screens="ready">`, reads every screen's fit
-    (`__boardScreens.fits()`) and reports the smallest, naming it: "TV board
+    (`__boardScreens.fits()`, refitted as above) and reports the smallest,
+    naming it; below the floors: "TV board
     is crowded: text on the Shows screen is shrunk to NN% to fit. A shorter
     show name makes it bigger." (Every Week: a shorter name or description;
     Menu: hide or remove an item.) Other shrunk screens follow as "Also
@@ -890,6 +927,12 @@ owners edit from behind the bar — with per-row saves rather than one big form.
     text with slightly different antialiasing -- `/menu-board` against
     itself too (1 load in 12 under parallel load) -- so a pixel comparison
     needs a retry, not a fix.
+    Threshold (December 2026, Chromium 1920x1080, each with fonts on time
+    and held 4.5s): status scale equal to the board's in every case --
+    seed 1 (full size), production's Iceberg 0.97 (quiet "97% · Menu"),
+    fallback 0.88 (amber, with "Why:"), stress 0.52 (amber), seven long
+    weekly rows 0.73 (amber, "Every Week"), two shows 1. Measured designed
+    sizes on every screen at fit 1 match `BOARD_TYPE_FLOORS`.
 - **Short line and description, labelled by where they show.** Each drink row
   in `/admin/menu` labels its two text boxes "Short line" (`tagline`) and
   "Description", with a line under each saying where that text appears for the

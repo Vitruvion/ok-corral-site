@@ -54,6 +54,41 @@ export const SCREEN_LABEL: Record<BoardScreenName, string> = {
   weekly: 'Every Week',
 }
 
+/**
+ * How far the board may shrink before it stops being readable from across
+ * the bar. The board's shrink-to-fit (menu-board/board-fit.ts) scales every
+ * size by one number, --fit; the /admin/menu status (admin/menu/TvBoard.tsx)
+ * only warns once that number would take text below these floors
+ * (CLAUDE.md §12), on any screen the TV shows.
+ *
+ * `designed` is the SMALLEST designed size in each group, in px at
+ * 1920x1080 (1vw = 19.2px), from menu-board.module.css:
+ *   detail  1.7708u = 34px: .itemDesc, .featureDesc, .showTime (2-3 shows),
+ *           .weekDesc
+ *   name    2.4479u = 47px: .itemName, .itemPrice, .showDate and .showPrice
+ *           (2-3 shows), .weekName, .weekTime
+ * Everything else in the group is designed larger. If one of those sizes
+ * changes, change it here: the cutoff follows.
+ */
+export const BOARD_TYPE_FLOORS = {
+  detail: { designed: 1.7708 * 19.2, floor: 30 },
+  name: { designed: 2.4479 * 19.2, floor: 44 },
+} as const
+
+/**
+ * The smallest --fit at which every group is still at or above its floor:
+ * max(30/34, 44/47) = 0.936 today. The board's fit is floored to 0.01, so
+ * 0.94 is readable and 0.93 is not.
+ */
+export const BOARD_READABLE_FIT = Math.max(
+  ...Object.values(BOARD_TYPE_FLOORS).map(t => t.floor / t.designed)
+)
+
+/** Whether text on a screen fitted at `fit` is still at or above every floor. */
+export function isReadableFit(fit: number): boolean {
+  return Object.values(BOARD_TYPE_FLOORS).every(t => t.designed * fit >= t.floor - 1e-6)
+}
+
 type Dated = { date: string; sort_order?: number | null; name: string }
 
 /**

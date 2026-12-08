@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BOARD_INFO_ID, MENU_SAVED_EVENT, type BoardFallback, type BoardInfo } from './board-status'
-import { SCREEN_LABEL, type BoardScreenName } from '@/lib/tv-board'
+import { BOARD_TIMINGS, SCREEN_LABEL, isReadableFit, type BoardScreenName } from '@/lib/tv-board'
 import styles from './menu.module.css'
 
 /**
@@ -26,6 +26,20 @@ import styles from './menu.module.css'
  * code. The check waits for those to be fitted too (the preview marks
  * <html data-board-screens="ready">), reads every screen's scale, and
  * reports the smallest, naming the screen it is on.
+ *
+ * THE NUMBER IS THE TV'S. Before reading, the check waits for the web fonts
+ * and every image to load and decode, then re-runs the board's own fit
+ * (settleBoard below) -- so it reports the scale the TV settles on, not a
+ * first fit made with fallback fonts.
+ *
+ * WHEN TO WARN. A few percent is invisible from across the bar, and a
+ * warning for it would have the owners removing drinks for nothing. So:
+ *   scale 1                          "TV board: full size"
+ *   below 1, text above the floors   quiet "TV board: 97% · Menu"
+ *   below the floors                 the amber notice, naming the screen
+ * The floors are CLAUDE.md §12's (detail text 30px, names and prices 44px
+ * at 1080p); the cutoff is computed from them and the designed sizes in
+ * lib/tv-board.ts (BOARD_READABLE_FIT), never typed as a percent.
  */
 
 const PREVIEW = '/admin/menu/preview'
@@ -74,6 +88,69 @@ function readBoard(frame: HTMLIFrameElement): { fits: Fits; info: BoardInfo } | 
   return { fits: { menu, ...win.__boardScreens.fits() }, info }
 }
 
+const sleep = (ms: number) => new Promise<void>(res => window.setTimeout(res, Math.max(0, ms)))
+
+/** One rendered frame in `win`, or 100ms if it is not rendering frames. */
+const nextFrame = (win: Window) =>
+  Promise.race([new Promise<void>(res => win.requestAnimationFrame(() => res())), sleep(100)])
+
+/**
+ * Once the board has fitted itself, makes the number final -- the scale
+ * the TV itself ends up showing, not a first guess:
+ *
+ *  1. Web fonts. The board fits without them if they take over 2.5s and
+ *     refits when they arrive (board-fit.ts); sizes measured with the
+ *     fallback fonts are wrong. Waits until no font is loading.
+ *  2. Images. Every <img> on every screen loaded and decoded, as the TV
+ *     does before it shows a screen (BoardRotation's imagesReady), capped
+ *     at the same BOARD_TIMINGS.imageWaitMs.
+ *  3. Two frames, so anything rendered after that is laid out.
+ *  4. The board's own fit (window.__boardFitNow, the same function the TV
+ *     runs) re-run on the menu and on every rotating screen, and that is
+ *     the number read. The frame is thrown away afterwards, so refitting
+ *     it changes nothing anyone sees.
+ */
+async function settleBoard(frame: HTMLIFrameElement, deadline: number): Promise<{ fits: Fits; info: BoardInfo } | null> {
+  const doc = frame.contentDocument
+  const win = frame.contentWindow as (BoardWindow & { __boardFitNow?: (el: HTMLElement) => number }) | null
+  if (!doc || !win) return null
+  // Fonts: ready settles when nothing is loading; a font that starts
+  // loading afterwards (a late layout) sets status back to 'loading'.
+  for (;;) {
+    await Promise.race([doc.fonts.ready.then(() => undefined), sleep(deadline - Date.now())])
+    await nextFrame(win)
+    if (doc.fonts.status === 'loaded') break
+    if (Date.now() > deadline) return null
+  }
+  const imgs = Array.from(doc.querySelectorAll<HTMLImageElement>('[data-board] img, [data-board-screen] img'))
+  const imgDeadline = Math.min(deadline, Date.now() + BOARD_TIMINGS.imageWaitMs)
+  await Promise.all(
+    imgs.map(async img => {
+      if (!img.complete) {
+        await Promise.race([
+          new Promise(res => {
+            img.addEventListener('load', res, { once: true })
+            img.addEventListener('error', res, { once: true })
+          }),
+          sleep(imgDeadline - Date.now()),
+        ])
+      }
+      if (img.complete && img.naturalWidth > 0) await img.decode().catch(() => {})
+    })
+  )
+  await nextFrame(win)
+  await nextFrame(win)
+  const read = readBoard(frame)
+  if (!read || !win.__boardFitNow) return read
+  const fits: Fits = {}
+  for (const n of ORDER) {
+    if (read.fits[n] === undefined) continue
+    const el = doc.querySelector<HTMLElement>(n === 'menu' ? '[data-board]' : `[data-board-screen="${n}"]`)
+    if (el) fits[n] = win.__boardFitNow(el)
+  }
+  return { fits, info: read.info }
+}
+
 /** Loads the board in a hidden iframe and resolves with its fit, then removes it. */
 function measureBoard(signal: { cancelled: boolean }): Promise<Result> {
   return new Promise(resolve => {
@@ -89,10 +166,37 @@ function measureBoard(signal: { cancelled: boolean }): Promise<Result> {
     frame.src = `${PREVIEW}?check=${Date.now()}`
     const started = Date.now()
     let timer = 0
+    let finished = false
     const done = (r: Result) => {
+      if (finished) return
+      finished = true
       window.clearTimeout(timer)
       frame.remove()
       resolve(r)
+    }
+    const report = (read: { fits: Fits; info: BoardInfo } | null) => {
+      if (signal.cancelled) return done({ kind: 'checking' })
+      if (!read) return done({ kind: 'error' })
+      // The smallest scale, and the screen it is on (the menu first on a
+      // tie: it is on the TV longest).
+      let screen: BoardScreenName = 'menu'
+      for (const n of ORDER) {
+        const v = read.fits[n]
+        if (v !== undefined && v < (read.fits[screen] ?? Infinity)) screen = n
+      }
+      const fit = read.fits[screen]
+      done(
+        fit !== undefined && Number.isFinite(fit)
+          ? {
+              kind: 'measured',
+              fit,
+              screen,
+              fits: read.fits,
+              rotation: read.info.rotation === true,
+              fallback: read.info.fallback ?? null,
+            }
+          : { kind: 'error' }
+      )
     }
     const poll = () => {
       if (signal.cancelled) return done({ kind: 'checking' })
@@ -102,28 +206,10 @@ function measureBoard(signal: { cancelled: boolean }): Promise<Result> {
         if (doc && win && win.location.href !== 'about:blank') {
           // Signed out mid-session: middleware sent the frame to the login page.
           if (!win.location.pathname.startsWith(PREVIEW)) return done({ kind: 'error' })
-          const read = readBoard(frame)
-          if (read) {
-            // The smallest scale, and the screen it is on (the menu first
-            // on a tie: it is on the TV longest).
-            let screen: BoardScreenName = 'menu'
-            for (const n of ORDER) {
-              const v = read.fits[n]
-              if (v !== undefined && v < (read.fits[screen] ?? Infinity)) screen = n
-            }
-            const fit = read.fits[screen]
-            return done(
-              fit !== undefined && Number.isFinite(fit)
-                ? {
-                    kind: 'measured',
-                    fit,
-                    screen,
-                    fits: read.fits,
-                    rotation: read.info.rotation === true,
-                    fallback: read.info.fallback ?? null,
-                  }
-                : { kind: 'error' }
-            )
+          if (readBoard(frame)) {
+            // Fitted once; now let fonts and images settle and read the final number.
+            settleBoard(frame, started + TIMEOUT_MS).then(report, () => done({ kind: 'error' }))
+            return
           }
         }
       } catch {
@@ -186,7 +272,13 @@ export default function TvBoard() {
     }
   }, [check])
 
-  const crowded = result.kind === 'measured' && result.fit < 1
+  // Three levels. The board shrinks itself to fit, but a few percent is
+  // invisible from across the bar, so only a shrink that takes text below
+  // the readability floors (BOARD_READABLE_FIT, lib/tv-board.ts) is a
+  // warning. Anything less is a quiet note.
+  const level: 'full' | 'shrunk' | 'crowded' | null =
+    result.kind !== 'measured' ? null : result.fit >= 1 ? 'full' : isReadableFit(result.fit) ? 'shrunk' : 'crowded'
+  const crowded = level === 'crowded'
   const percent = result.kind === 'measured' ? Math.round(result.fit * 100) : 100
   // Other screens that are shrunk too, smallest first after the worst.
   const alsoCrowded =
@@ -197,15 +289,29 @@ export default function TvBoard() {
       : []
 
   return (
-    <section className={styles.tv} aria-label="TV board" data-tv-status={result.kind === 'measured' ? String(result.fit) : result.kind} aria-busy={rechecking}>
+    <section
+      className={styles.tv}
+      aria-label="TV board"
+      data-tv-status={result.kind === 'measured' ? String(result.fit) : result.kind}
+      data-tv-level={level ?? undefined}
+      aria-busy={rechecking}
+    >
       <div className={styles.tvRow}>
         <div className={styles.tvStatus} aria-live="polite">
           {result.kind === 'checking' && <span className={styles.tvPill}>TV board: checking size…</span>}
           {result.kind === 'error' && <span className={styles.tvPill}>TV board: couldn’t check the size</span>}
-          {result.kind === 'measured' && !crowded && <span className={styles.tvPill}>TV board: full size</span>}
-          {result.kind === 'measured' && crowded && (
+          {level === 'full' && <span className={styles.tvPill}>TV board: full size</span>}
+          {level === 'shrunk' && result.kind === 'measured' && (
+            <span
+              className={styles.tvPill}
+              title={`Text on the ${SCREEN_LABEL[result.screen]} screen is shrunk to ${percent}% to fit. Still easy to read from across the bar.`}
+            >
+              TV board: {percent}% · {SCREEN_LABEL[result.screen]}
+            </span>
+          )}
+          {crowded && result.kind === 'measured' && (
             <span className={`${styles.tvPill} ${styles.tvPillWarn}`}>
-              TV board: {percent}%{result.rotation ? ` · ${SCREEN_LABEL[result.screen]}` : ''}
+              TV board: {percent}% · {SCREEN_LABEL[result.screen]}
             </span>
           )}
           {rechecking && result.kind !== 'checking' && <span className={styles.tvChecking}>checking…</span>}
