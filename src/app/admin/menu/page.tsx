@@ -7,6 +7,9 @@ import { requireAdminPage } from '@/lib/admin/guard'
 import BackToDashboard from '../BackToDashboard'
 import MenuEditor from './MenuEditor'
 import TvBoard from './TvBoard'
+import TvScreens from '../TvScreens'
+import { getTvScreensState } from '@/lib/admin/tv-rotation-repo'
+import type { TvScreensState } from '@/lib/tv-rotation'
 import styles from './menu.module.css'
 
 export const dynamic = 'force-dynamic'
@@ -26,7 +29,12 @@ export default async function AdminMenuPage() {
   let cocktailError: string | null = null
   // Loaded separately: a problem with the Cocktail of the Month setting must
   // not take the whole drinks editor down with it.
-  const [drinksResult, savedResult] = await Promise.allSettled([listDrinks(), getCocktailSetting()])
+  const [drinksResult, savedResult, tvResult] = await Promise.allSettled([
+    listDrinks(),
+    getCocktailSetting(),
+    getTvScreensState(),
+  ])
+  const tv: TvScreensState | null = tvResult.status === 'fulfilled' ? tvResult.value : null
   if (drinksResult.status === 'fulfilled') drinks = drinksResult.value
   else {
     drinks = []
@@ -61,6 +69,9 @@ export default async function AdminMenuPage() {
 
       {loadError && <p className={styles.loadError}>{loadError}</p>}
       {!loadError && <TvBoard />}
+      {/* The same switches as the /admin dashboard: which screens besides
+          the menu the TV shows. A save re-measures the status above. */}
+      {!loadError && <TvScreens initial={tv} />}
 
       {cocktailError && <p className={styles.loadError}>{cocktailError}</p>}
       {!loadError && !cocktailError && <CocktailCard drinks={drinks} saved={saved} />}

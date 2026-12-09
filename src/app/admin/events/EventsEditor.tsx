@@ -12,6 +12,8 @@ import {
   type DayAbbr,
 } from '@/lib/recurring'
 import { selectTvShows } from '@/lib/tv-board'
+import type { TvScreensState } from '@/lib/tv-rotation'
+import { useTvScreens } from '../use-tv-screens'
 import PosterField, { uploadPoster } from './PosterField'
 import styles from './events.module.css'
 
@@ -35,7 +37,7 @@ import styles from './events.module.css'
  * sales panel is simply never rendered for them.
  */
 
-type Props = { initial: AdminEvent[]; initialRecurring: AdminRecurring[] }
+type Props = { initial: AdminEvent[]; initialRecurring: AdminRecurring[]; initialTv: TvScreensState | null }
 
 type RowState = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -68,7 +70,7 @@ const prettyDate = (iso: string) => {
   return MONTHS[+m[2] - 1] + ' ' + +m[3] + ', ' + m[1]
 }
 
-export default function EventsEditor({ initial, initialRecurring }: Props) {
+export default function EventsEditor({ initial, initialRecurring, initialTv }: Props) {
   const [events, setEvents] = useState<AdminEvent[]>(initial)
   const [recurring, setRecurring] = useState<AdminRecurring[]>(initialRecurring)
   const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -114,8 +116,15 @@ export default function EventsEditor({ initial, initialRecurring }: Props) {
   // board makes (selectTvShows -- live shows still upcoming at the venue,
   // the three soonest), so the pill and the TV cannot disagree. After
   // mount, because it depends on the clock.
+  //
+  // Only while the Shows screen is switched on (lib/tv-rotation.ts): off,
+  // no show is on the TV, so none gets the pill. The switch is re-read on
+  // mount and whenever the tab comes back, like the switches themselves.
+  const tv = useTvScreens(initialTv)
+  const showsScreenOn = tv.state?.setting.shows ?? true
   const [onTv, setOnTv] = useState<Set<string>>(() => new Set())
   useEffect(() => {
+    if (!showsScreenOn) return setOnTv(new Set())
     const live = events
       .filter(e => e.active)
       .map((e, i) => ({ e, i }))
@@ -123,7 +132,7 @@ export default function EventsEditor({ initial, initialRecurring }: Props) {
       .sort((a, b) => a.e.sort_order - b.e.sort_order || a.e.date.localeCompare(b.e.date) || a.i - b.i)
       .map(({ e }, i) => ({ ...e, sort_order: i }))
     setOnTv(new Set(selectTvShows(live).map(e => e.id)))
-  }, [events])
+  }, [events, showsScreenOn])
 
   const setRow = (id: string, s: RowState, err: string | null = null) => {
     setState(prev => ({ ...prev, [id]: s }))

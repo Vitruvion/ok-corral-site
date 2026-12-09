@@ -2,6 +2,9 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireAdminPage } from '@/lib/admin/guard'
 import { loadDashboard, type DashboardSummary } from '@/lib/admin/dashboard'
+import { getTvScreensState } from '@/lib/admin/tv-rotation-repo'
+import type { TvScreensState } from '@/lib/tv-rotation'
+import TvScreens from './TvScreens'
 import SignOut from './SignOut'
 import styles from './dashboard.module.css'
 
@@ -40,11 +43,15 @@ export default async function AdminHomePage() {
 
   let summary: DashboardSummary | null = null
   let loadError: string | null = null
-  try {
-    summary = await loadDashboard()
-  } catch (err) {
+  // Loaded separately: the TV switches must not take the summary down, or
+  // the other way round. Null -> the switches load themselves.
+  const [summaryResult, tvResult] = await Promise.allSettled([loadDashboard(), getTvScreensState()])
+  if (summaryResult.status === 'fulfilled') summary = summaryResult.value
+  else {
+    const err = summaryResult.reason
     loadError = err instanceof Error ? err.message : 'Could not load the summary.'
   }
+  const tv: TvScreensState | null = tvResult.status === 'fulfilled' ? tvResult.value : null
 
   return (
     <main className={styles.page}>
@@ -68,6 +75,11 @@ export default async function AdminHomePage() {
           </Link>
         ))}
       </nav>
+
+      {/* Whether the TV may show its Shows and Every Week screens. Below the
+          four links, so they stay on the first screen of a phone. The same
+          component sits beside the TV status on /admin/menu. */}
+      <TvScreens initial={tv} showPreview />
 
       <SignOut />
     </main>

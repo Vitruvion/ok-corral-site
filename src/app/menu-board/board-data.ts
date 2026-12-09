@@ -1,5 +1,5 @@
 import { getImageProps } from 'next/image'
-import { fetchEvents, fetchRecurring } from '@/lib/queries'
+import { fetchEvents, fetchRecurring, getTvRotation } from '@/lib/queries'
 import { withPosterSizes } from '@/lib/poster-size'
 import { BRAND } from '@/lib/data'
 import { dayName } from '@/lib/recurring'
@@ -14,7 +14,10 @@ import { qrSvgFor } from './qr'
  *   - Every Week: fetchRecurring() -- the active weekly specials, in the
  *     homepage's order.
  * Nothing here is entered anywhere new: whatever is posted at
- * /admin/events is on the TV.
+ * /admin/events is on the TV -- unless that screen is switched off
+ * (lib/tv-rotation.ts, switched at /admin). A switched-off screen gets no
+ * data at all, so it never appears, and with both off the board takes the
+ * same path as "nothing posted": the menu only, no rotation, no fades.
  *
  * The client (BoardRotation) picks the three soonest shows again with the
  * TV's own clock, so a show still drops at midnight, and "TONIGHT" turns
@@ -80,7 +83,11 @@ function timeLines(time: string, doors: string): string[] {
 }
 
 export async function getBoardRotation(): Promise<BoardRotationData> {
-  const [events, recurring] = await Promise.all([fetchEvents(), fetchRecurring()])
+  const switches = await getTvRotation()
+  const [events, recurring] = await Promise.all([
+    switches.shows ? fetchEvents() : Promise.resolve([]),
+    switches.weekly ? fetchRecurring() : Promise.resolve([]),
+  ])
   // Server clock first (this page is cached for up to 5 minutes), the
   // TV's own clock again in BoardRotation. A couple more than the screen
   // holds, so it stays full when one drops off at midnight. sort_order is

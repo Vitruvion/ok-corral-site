@@ -2,11 +2,12 @@
    /admin/events: 720px cap on desktop, 16px gutters, nothing below a
    44px tap target.
 
-   THE WHOLE THING FITS ON ONE PHONE SCREEN. At 390x844 (iPhone 12/13/14)
-   the header, the summary, four cards and the sign-out button come to
-   roughly 700px, so it does not scroll. That is a real constraint, not
-   an aspiration -- if a fifth card is ever added, something else has to
-   give. */
+   THE SUMMARY AND THE FOUR LINKS FIT ON ONE PHONE SCREEN. At 390x844
+   (iPhone 12/13/14) the header, the summary and four cards come to
+   roughly 650px. The "TV board" switches (TvScreens.tsx, December 2026)
+   sit below them, so the page now scrolls to reach those and sign-out --
+   but nothing that was on the first screen moved. Keep it that way: a
+   new section goes below the links, not above them. */
 
 .page {
   min-height: 100dvh;
@@ -132,6 +133,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  /* Room before the "TV board" switches below. */
+  margin-bottom: 18px;
 }
 
 .card {

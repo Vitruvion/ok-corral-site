@@ -352,7 +352,7 @@ export default function TvBoard() {
  * Shows, Every Week -- only the ones that exist right now) steps the
  * preview to that screen. The preview itself never rotates.
  */
-function TvPreview({ onClose }: { onClose: () => void }) {
+export function TvPreview({ onClose }: { onClose: () => void }) {
   const stage = useRef<HTMLDivElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)

@@ -5,6 +5,7 @@ import { listRecurring, type AdminRecurring } from '@/lib/admin/recurring-repo'
 import { withPosterSizes } from '@/lib/poster-size'
 import BackToDashboard from '../BackToDashboard'
 import EventsEditor from './EventsEditor'
+import { getTvScreensState } from '@/lib/admin/tv-rotation-repo'
 import styles from './events.module.css'
 
 /**
@@ -31,9 +32,10 @@ export default async function AdminEventsPage() {
   // Loaded independently: a failure reading one list should not hide
   // the other.
   // Poster sizes come along so the previews reserve their exact box.
-  const [shows, weekly] = await Promise.allSettled([
+  const [shows, weekly, tv] = await Promise.allSettled([
     listEvents().then(withPosterSizes),
     listRecurring().then(withPosterSizes),
+    getTvScreensState(),
   ])
   const events: AdminEvent[] = shows.status === 'fulfilled' ? shows.value : []
   const recurring: AdminRecurring[] = weekly.status === 'fulfilled' ? weekly.value : []
@@ -56,7 +58,7 @@ export default async function AdminEventsPage() {
 
       {loadError && <p className={styles.loadError}>{loadError}</p>}
 
-      <EventsEditor initial={events} initialRecurring={recurring} />
+      <EventsEditor initial={events} initialRecurring={recurring} initialTv={tv.status === 'fulfilled' ? tv.value : null} />
     </main>
   )
 }

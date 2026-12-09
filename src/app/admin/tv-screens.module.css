@@ -1,0 +1,157 @@
+/* "TV board" switches (TvScreens.tsx), on /admin and /admin/menu.
+   Phone first, the editors' own look: each switch is one whole-row button
+   at least 64px tall, so it is an easy thumb target on a phone held in one
+   hand; text is 16px+. On is green, like "On menu" in the drinks list. */
+
+.card {
+  border: 1px solid var(--ink-4);
+  border-radius: 5px;
+  background: var(--ink-2);
+  padding: 14px 14px 10px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.kicker {
+  display: block;
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ember);
+  margin-bottom: 4px;
+}
+
+.intro,
+.note {
+  margin: 0;
+  font-family: var(--ff-sans);
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--bone-mute);
+}
+
+.previewBtn {
+  min-height: 44px;
+  padding: 0 12px;
+  font-family: var(--ff-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ember);
+  background: var(--ink-3);
+  border: 1px solid var(--ink-4);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px 10px 14px;
+  text-align: left;
+  color: var(--bone);
+  background: var(--ink-3);
+  border: 1px solid var(--ink-4);
+  border-radius: 5px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row:disabled { cursor: default; }
+.row[aria-busy='true'] { opacity: 0.75; }
+.row:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.label {
+  font-family: var(--ff-sans);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.state {
+  font-family: var(--ff-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  line-height: 1.35;
+  color: var(--bone-mute);
+}
+
+.rowOn .state { color: var(--green); }
+
+/* The switch itself. */
+.track {
+  flex: 0 0 auto;
+  position: relative;
+  width: 54px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--ink-4);
+  border: 1px solid var(--ink-4);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bone-mute);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.rowOn .track {
+  background: rgba(111, 209, 122, 0.22);
+  border-color: var(--green);
+}
+
+.rowOn .thumb {
+  transform: translateX(22px);
+  background: var(--green);
+}
+
+.msg {
+  margin: 0;
+  min-height: 20px;
+  font-family: var(--ff-sans);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--green);
+}
+
+.msgError { color: var(--live-red); }
+
+/* Kept in the page (a live region must exist before it speaks), but an
+   empty one takes no room. */
+.msg:empty {
+  min-height: 0;
+  margin-top: -10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track,
+  .thumb { transition: none; }
+}

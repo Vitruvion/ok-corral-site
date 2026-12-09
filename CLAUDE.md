@@ -1,6 +1,6 @@
 # OK Corral Website — Handoff Doc
 
-**Last updated:** December 2, 2026
+**Last updated:** December 9, 2026
 **Owner:** Brady Olsen (25% co-owner, SIX SHOT LLC)
 **Live site:** https://www.okcorralsaloon.com
 **Repo:** https://github.com/Vitruvion/ok-corral-site
@@ -200,7 +200,7 @@ key, but the anon key still reaches the same production database, and
 | `/` | The site. Hero, events, drinks, gallery, Instagram strip. ISR, `revalidate = 60`. |
 | `/card` | Corral Rewards — Apple Wallet pass landing + enrollment. **Parked:** unlinked and noindexed until Square Loyalty lands (§3). |
 | `/tickets/success` | Where Stripe returns a ticket buyer. Shows no codes; those go by email. |
-| `/menu-board` | The TV behind the bar. Fixed 3-column board -- Cocktail of the Month, Shots & Bombs + QR, Cigars (§12) -- self-refreshing every 5 min. Rotates through Shows and Every Week screens when those are posted (§12). No chrome, no login. |
+| `/menu-board` | The TV behind the bar. Fixed 3-column board -- Cocktail of the Month, Shots & Bombs + QR, Cigars (§12) -- self-refreshing every 5 min. Rotates through Shows and Every Week screens when those are posted and switched on (§12). No chrome, no login. |
 | `/poster/dustin-gaspard` + `/instagram` | Print and 4:5 social poster for one show. |
 | `/privacy` + `/terms` | Privacy Policy and Terms of Service (§16). Not age-gated -- Stripe's reviewers must be able to read them. |
 
@@ -211,7 +211,8 @@ cookie itself rather than trusting middleware.
 | Route | What it is |
 |---|---|
 | `/admin/login` | The only ungated admin route. |
-| `/admin/menu` | Drinks editor. Phone-first, per-row saves. TV board status + "Preview TV board" at the top (§15). |
+| `/admin` | Dashboard: next show, the four editors, and the TV board's screen switches (§15). |
+| `/admin/menu` | Drinks editor. Phone-first, per-row saves. TV board status + "Preview TV board" + the screen switches at the top (§15). |
 | `/admin/menu/preview` | The TV board from live data, uncached, no 5-minute reload and no rotation -- the same `BoardScreen` as `/menu-board`; the editor steps through its screens (§12, §15). |
 | `/admin/events` | Events editor: create/edit/delete shows, ticket sales, poster upload, and the weekly specials ("Every week"). |
 | `/admin/tickets` | Sales + will-call sheet. Revenue split by payment method, never summed. |
@@ -221,7 +222,7 @@ cookie itself rather than trusting middleware.
 `/api/tickets/availability`, `/api/stripe/webhook` (merch AND tickets, branched
 on `metadata.kind`), `/api/order-summary`, `/api/card/pass`,
 `/api/booking-notify`, `/api/cron/refresh-instagram-token`, and under
-`/api/admin/`: `drinks`, `cocktail`, `events`, `events/sales`, `events/poster`, `recurring`,
+`/api/admin/`: `drinks`, `cocktail`, `tv-rotation`, `events`, `events/sales`, `events/poster`, `recurring`,
 `door/manifest`, `door/scan`, `door/sale`, `login`, `logout`.
 
 ---
@@ -239,9 +240,10 @@ any seeded database they are a **no-op**. They exist only to bootstrap a
 completely empty database. To deliberately reset, empty the table first.
 
 Anything else in seed.sql (merch, settings) is still authoritative in the file.
-The exception is the `cocktail_of_month` row in `site_settings` (§12): it is
-written only by `/admin/menu`, and seed.sql must never insert it -- seed.sql
-upserts only its own keys (`hours`, `contact`), so it leaves that row alone.
+The exceptions are the `cocktail_of_month` and `tv_rotation` rows in
+`site_settings` (§12): written only by `/admin/menu` and `/admin`, and
+seed.sql must never insert them -- seed.sql upserts only its own keys
+(`hours`, `contact`), so it leaves those rows alone.
 
 **Eventbrite is retired.** Nothing reads `events.eventbrite_url` and nothing
 renders from it. The column and its values are kept as a record of past shows —
@@ -626,6 +628,22 @@ a price edited at `/admin/menu` reaches the screen without anyone touching it.
     at the next fade-to-black instead, and the page always starts on the
     menu. A backstop reloads anyway after one full cycle if the rotation
     ever failed to. With nothing posted the tick reloads directly.
+  - **Screen switches (December 2026).** Each rotating screen can be
+    switched off at `/admin` (and `/admin/menu`, §15). Stored in
+    `site_settings` under key **`tv_rotation`**, value
+    `{ "shows": true, "weekly": true }` -- no migration, the same table and
+    service-role upsert as `cocktail_of_month`. **No row means both on**
+    (and a missing or non-boolean field reads as on), so the board behaves
+    exactly as before until someone flips one. Off: that screen never
+    appears, whatever is posted. On: it still needs something posted. Rules
+    and parsing in `lib/tv-rotation.ts`; the public read is
+    `getTvRotation()` in `lib/queries.ts`. **Applied in one place:**
+    `getBoardRotation()` gives a switched-off screen no data at all, so the
+    board, the admin preview, its screen buttons and the status all follow,
+    and **both off is the nothing-posted path exactly** (no `BoardRotation`,
+    no fades, the reload on its own tick). A save revalidates `/menu-board`;
+    the TV picks it up on its next 5-minute reload, which while rotating
+    still waits for the next fade to black.
   - Data: `getBoardRotation()` (`menu-board/board-data.ts`) uses the
     website's own `fetchEvents()` and `fetchRecurring()`, so the TV and the
     site cannot disagree. Nothing new to enter in the admin. The screens are
@@ -667,6 +685,12 @@ a price edited at `/admin/menu` reaches the screen without anyone touching it.
     visible frame; the reload fired 5s into a Shows screen waited 15s for the
     fade, then came back on the menu; nothing posted = menu pixel-identical
     to production and never a fade in 4m50s.
+    Switches (December 2026, same setup, shows + weekly posted): missing
+    key and both on = Menu -> Shows -> Menu -> Every Week; Every Week off =
+    Menu <-> Shows only; Shows off = Menu <-> Every Week only (holds 45s /
+    20s, fades 0.5s + 0.5s, to the ms); both off = menu only for 3m20s, no
+    fades, the reload on its tick, HTML and pixels (1080p, 4K) identical to
+    production's nothing-posted menu.
 
 - **Type sizes, in 1920x1080 px (December 2026, for reading across the room):**
   detail text (taglines, the cocktail description) **34**; drink names and
@@ -842,6 +866,33 @@ owners edit from behind the bar — with per-row saves rather than one big form.
   `/menu-board`. Save stays disabled until something changes, so the default is
   never written by re-saving it. The featured row in the drinks list is tagged
   "on the board", since its category reads "website only". See §12.
+- **TV board screen switches** (`app/admin/TvScreens.tsx`, December 2026):
+  "Upcoming Shows screen" and "Every Week screen", the `tv_rotation`
+  setting (§12). **One component, two places:** a "TV board" card on the
+  `/admin` dashboard (below the four links, with its own "Preview TV
+  board" button opening the same preview as `/admin/menu`) and on
+  `/admin/menu` right under the TV status. Each switch is a whole-row
+  button (64px tall) and saves on its own -- the pair is always sent
+  together -- then says "Saved. The TV updates within 5 minutes." Under
+  each, a state line from real data: "On · 2 shows posted" (more than 3:
+  ", the next 3 on the TV"), "On · 3 weekly specials posted", "On ·
+  nothing posted, so it won't appear", or "Off". Counts use the board's
+  own queries (`getTvPosted()`).
+  - **Endpoint:** `GET`/`POST /api/admin/tv-rotation`, body exactly
+    `{"shows": bool, "weekly": bool}` (anything else 400). `isAdmin()` in
+    the route and middleware's role policy: signed out, door role or a
+    forged cookie get 401 and nothing is written. The row itself is
+    publicly readable like every `site_settings` row (the TV needs it, and
+    it says nothing the TV does not show).
+  - **Kept in step:** `useTvScreens()` (`app/admin/use-tv-screens.ts`)
+    re-reads the endpoint on mount and whenever the tab is shown again, so
+    the dashboard, `/admin/menu` and `/admin/events` agree whatever Next's
+    client router cache kept. A save calls `announceMenuSaved()`, so the TV
+    status on `/admin/menu` re-measures.
+  - **Everything follows the switches:** the TV status and the preview's
+    screen buttons only include screens that are on (they come from the
+    board's data); the **"On TV" pill** on `/admin/events` only appears
+    while the Shows screen is on.
 - **TV board status + "Preview TV board"** (`TvBoard.tsx`, December 2026), at
   the top of `/admin/menu`. The board shrinks itself silently when the menu
   won't fit (§12), so the editor says so: on load and after every save it
@@ -933,6 +984,17 @@ owners edit from behind the bar — with per-row saves rather than one big form.
     fallback 0.88 (amber, with "Why:"), stress 0.52 (amber), seven long
     weekly rows 0.73 (amber, "Every Week"), two shows 1. Measured designed
     sizes on every screen at fit 1 match `BOARD_TYPE_FLOORS`.
+    Switches (December 2026, Chromium, 390x844 phone): dashboard and
+    `/admin/menu` show the same state after a save on either (tab shown
+    again, reload, and the back link); state lines right for posted,
+    nothing posted, 5 shows and off; status, preview buttons and "On TV"
+    pills follow them -- 7 long weekly rows read amber "Every Week" until
+    that screen was switched off, then "full size". The website: `/`
+    pixel-identical (1440, 390) and every element's computed style
+    identical; its HTML differs only in one more stylesheet `<link>`,
+    because Next's CSS chunking already puts the admin editors' modules
+    (`.menu`, `.events`, `.tickets`) in a stylesheet the homepage loads, and
+    the switches' 21 rules joined it (unused there, ~2.4KB).
 - **Short line and description, labelled by where they show.** Each drink row
   in `/admin/menu` labels its two text boxes "Short line" (`tagline`) and
   "Description", with a line under each saying where that text appears for the
@@ -1112,6 +1174,7 @@ C:\Projects\ok-corral-site\
     │   ├── tickets\success\          # Stripe return page (shows no codes)
     │   ├── privacy\ + terms\          # legal pages (§16), framed by components/LegalPage.tsx
     │   ├── admin\
+    │   │   ├── page.tsx              # dashboard: summary, the four links, "TV board" switches (TvScreens.tsx + use-tv-screens.ts, also on /admin/menu)
     │   │   ├── login\
     │   │   ├── menu\                 # drinks editor + Cocktail of the Month card (CocktailCard.tsx) + TV board status/preview (TvBoard.tsx, preview\)
     │   │   ├── events\               # events editor + poster upload
@@ -1132,7 +1195,7 @@ C:\Projects\ok-corral-site\
     │       ├── checkout\route.ts     # Stripe Checkout Sessions (merch + gift cards)
     │       ├── stripe\webhook\       # merch AND tickets, branched on metadata.kind
     │       ├── tickets\              # checkout + availability
-    │       ├── admin\                # drinks, cocktail, events(+sales,poster), door(manifest,scan,sale), login, logout
+    │       ├── admin\                # drinks, cocktail, tv-rotation, events(+sales,poster), door(manifest,scan,sale), login, logout
     │       ├── booking-notify\route.ts
     │       └── cron\refresh-instagram-token\route.ts
     ├── components\
@@ -1153,7 +1216,8 @@ C:\Projects\ok-corral-site\
         ├── data.ts                   # BRAND (incl. THE phone number -- every page, email, JSON-LD and the Wallet pass read it), feature flags. NO drinks/events/recurring arrays — those live in Supabase
         ├── events.ts                 # venue-day rules: filterUpcomingEvents, isEventUpcoming
         ├── recurring.ts              # weekly specials: days, time format/parse, THE order
-        ├── tv-board.ts               # TV rotation: BOARD_TIMINGS, selectTvShows (which shows are on the TV), weekly order from today, ticket-page URL
+        ├── tv-board.ts               # TV rotation: BOARD_TIMINGS, selectTvShows (which shows are on the TV), weekly order from today, ticket-page URL, readability cutoff
+        ├── tv-rotation.ts            # the TV's screen switches: site_settings key tv_rotation, missing = both on (§12, §15)
         ├── legal.ts                  # effective dates for /privacy + /terms, Stripe checkout terms line
         ├── poster-size.ts            # server-side poster header read (image-size), memoised
         ├── cocktail-of-month.ts      # the board's feature: setting key, default, rules (§12)

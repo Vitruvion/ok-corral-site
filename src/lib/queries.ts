@@ -2,6 +2,7 @@ import { getSupabase } from './supabase'
 import { fetchInstagramPosts } from './instagram'
 import { filterUpcomingEvents } from './events'
 import { sortRecurring } from './recurring'
+import { TV_ROTATION_KEY, parseTvRotation, type TvRotation } from './tv-rotation'
 import { getPosterSize, withPosterSizes } from './poster-size'
 import {
   COCKTAIL_CATEGORY,
@@ -336,3 +337,16 @@ export async function fetchAll() {
 }
 
 export type { InstagramPost }
+
+/**
+ * The TV board's screen switches (lib/tv-rotation.ts). No row, or a
+ * malformed one, means both on. A FAILED query throws, same contract as
+ * getCocktailOfMonth(): ISR keeps the last good board.
+ */
+export async function getTvRotation(): Promise<TvRotation> {
+  const sb = getSupabase()
+  if (!sb) throw new Error('TV rotation unavailable: Supabase is not configured')
+  const { data, error } = await sb.from('site_settings').select('value').eq('key', TV_ROTATION_KEY).maybeSingle()
+  if (error) throw new Error(`site_settings query failed: ${error.message}`)
+  return parseTvRotation(data?.value)
+}
